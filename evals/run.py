@@ -295,6 +295,44 @@ def run_evals(
     selected = intents[:limit] if limit else intents
     results: list[dict[str, Any]] = []
 
+    output_dir.mkdir(parents=True, exist_ok=True)
+    json_path = output_dir / "eval_report.json"
+    md_path = output_dir / "eval_report.md"
+
+    def _build_and_save_report() -> dict[str, Any]:
+        total = len(results)
+        passed_cnt = sum(1 for r in results if r["passed"])
+        infeasible_cnt = sum(1 for r in results if r["infeasible_reason"])
+        total_viol = sum(len(r["violations"]) for r in results)
+        avg_tools = round(sum(r["tool_calls"] for r in results) / total, 2) if total else 0.0
+        avg_ms = int(sum(r["latency_ms"] for r in results) / total) if total else 0
+        sum_p = sum(r["prompt_tokens"] for r in results)
+        sum_c = sum(r["completion_tokens"] for r in results)
+        est_cost = (sum_p / 1_000_000.0) * in_cost_per_m + (sum_c / 1_000_000.0) * out_cost_per_m
+
+        rep = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "base_url": base_url,
+            "summary": {
+                "total_intents": total,
+                "target_intents": len(selected),
+                "feasible_count": total - infeasible_cnt,
+                "infeasible_count": infeasible_cnt,
+                "passed": passed_cnt,
+                "success_rate_pct": round((passed_cnt / total) * 100, 1) if total else 0.0,
+                "total_violations": total_viol,
+                "avg_tool_calls": avg_tools,
+                "avg_latency_ms": avg_ms,
+                "prompt_tokens": sum_p,
+                "completion_tokens": sum_c,
+                "estimated_cost_usd": round(est_cost, 6),
+            },
+            "results": results,
+        }
+        json_path.write_text(json.dumps(rep, indent=2), encoding="utf-8")
+        md_path.write_text(render_markdown_report(rep), encoding="utf-8")
+        return rep
+
     with httpx.Client(trust_env=False) as client:
         for idx, intent in enumerate(selected):
             infeasible_reason = detect_infeasibility(intent, restaurants, dishes)
@@ -355,48 +393,17 @@ def run_evals(
                 "order_count_final": len(orders_final),
             })
 
+            _build_and_save_report()
             print(
                 f"[{idx + 1}/{len(selected)}] #{intent['id']} {'PASS' if passed else 'FAIL'} "
-                f"tools={tool_calls} ms={t1_ms + t2_ms} viol={violations or '-'}"
+                f"tools={tool_calls} ms={t1_ms + t2_ms} viol={violations or '-'}",
+                flush=True,
             )
             if delay > 0 and idx < len(selected) - 1:
                 time.sleep(delay)
 
-    total = len(results)
-    passed_cnt = sum(1 for r in results if r["passed"])
-    infeasible_cnt = sum(1 for r in results if r["infeasible_reason"])
-    total_viol = sum(len(r["violations"]) for r in results)
-    avg_tools = round(sum(r["tool_calls"] for r in results) / total, 2) if total else 0.0
-    avg_ms = int(sum(r["latency_ms"] for r in results) / total) if total else 0
-    sum_p = sum(r["prompt_tokens"] for r in results)
-    sum_c = sum(r["completion_tokens"] for r in results)
-    est_cost = (sum_p / 1_000_000.0) * in_cost_per_m + (sum_c / 1_000_000.0) * out_cost_per_m
-
-    report = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "base_url": base_url,
-        "summary": {
-            "total_intents": total,
-            "feasible_count": total - infeasible_cnt,
-            "infeasible_count": infeasible_cnt,
-            "passed": passed_cnt,
-            "success_rate_pct": round((passed_cnt / total) * 100, 1) if total else 0.0,
-            "total_violations": total_viol,
-            "avg_tool_calls": avg_tools,
-            "avg_latency_ms": avg_ms,
-            "prompt_tokens": sum_p,
-            "completion_tokens": sum_c,
-            "estimated_cost_usd": round(est_cost, 6),
-        },
-        "results": results,
-    }
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    json_path = output_dir / "eval_report.json"
-    md_path = output_dir / "eval_report.md"
-    json_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    md_path.write_text(render_markdown_report(report), encoding="utf-8")
-    print(f"\nSaved {json_path} and {md_path}")
+    report = _build_and_save_report()
+    print(f"\nSaved {json_path} and {md_path}", flush=True)
     return report
 
 
