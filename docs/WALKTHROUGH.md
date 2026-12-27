@@ -1,4 +1,4 @@
-# Code Walkthrough — Twiggy Genie
+﻿# Code Walkthrough — Twiggy Genie
 
 Plain-English guide to every file in the repository, written for the live code walkthrough.
 
@@ -47,4 +47,4 @@ Prompts can be bypassed by prompt injection or LLM mistakes. In `app/services/or
 - **Finding during dataset audit & Phase 3 local test:**
   1. In `data/raw/dishes.json`, all 93 `Fish Fry` dishes have `allergens: []` (there is no `fish` tag in the dataset) and `spice_level` starts at `0` (not `1` as `data/raw/README.md` states). Allowing empty `allergens: []` naively would have let a user with a fish allergy order `Fish Fry`. **Fix:** added a word-boundary name check (`\bfish\b`) in `app/services/guardrails.py` whenever `"fish"` is in excluded allergens, and verified it in `tests/test_phase2.py::test_allergen_synonyms_and_malformed_blocked`.
   2. When running `tests/test_phase3_mcp.py` behind an HTTP proxy environment, `httpx` / `httpx2` routed `127.0.0.1` loopback calls through the proxy and failed with `400 Direct IP access is not allowed`. **Fix:** passed `trust_env=False` on Genie's internal loopback `httpx2.AsyncClient` (`app/agent/loop.py`) and test clients so internal `/mcp` calls never hijack via environment proxies.
-- _Live LLM eval failure log:_ pending first run of `python -m evals.run --base-url <LIVE_URL>` with `LLM_API_KEY`.
+- Live eval finding: results from intent 21 onward failed in the first run, likely due to LLM API limits (not confirmed). Changes: eval results are now saved after each intent, and chat errors show the underlying type. Intents 21-25 passed on rerun. The cause of the intent 1 failure is not yet determined.
