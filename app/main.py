@@ -1,0 +1,44 @@
+"""FastAPI entrypoint for Twiggy Genie."""
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from sqlalchemy import func, select
+
+from app.api import auth as auth_api
+from app.api import eval as eval_api
+from app.config import get_settings
+from app.db import init_db, session_scope
+from app.models import Dish, Restaurant
+from app.seed import seed_database
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings = get_settings()
+    init_db()
+    if settings.seed_on_startup:
+        with session_scope() as db:
+            r_count = db.execute(select(func.count(Restaurant.id))).scalar_one()
+            d_count = db.execute(select(func.count(Dish.id))).scalar_one()
+            if r_count < 120 or d_count < 3000:
+                seed_database(db)
+    yield
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title="Twiggy Genie", version="0.1.0", lifespan=lifespan)
+
+    @app.get("/health", tags=["meta"])
+    def health() -> dict:
+        with session_scope() as db:
+            restaurants = db.execute(select(func.count(Restaurant.id))).scalar_one()
+            dishes = db.execute(select(func.count(Dish.id))).scalar_one()
+        return {"status": "ok", "restaurants": restaurants, "dishes": dishes}
+
+    app.include_router(auth_api.router)
+    app.include_router(eval_api.router)
+    return app
+
+
+app = create_app()
