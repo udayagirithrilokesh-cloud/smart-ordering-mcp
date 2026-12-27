@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from sqlalchemy import func, select
 
 from app.api import auth as auth_api
+from app.api import commerce as commerce_api
 from app.api import eval as eval_api
 from app.config import get_settings
 from app.db import init_db, session_scope
@@ -37,6 +38,7 @@ def create_app() -> FastAPI:
         return {"status": "ok", "restaurants": restaurants, "dishes": dishes}
 
     app.include_router(auth_api.router)
+    app.include_router(commerce_api.router)
     app.include_router(eval_api.router)
     return app
 
