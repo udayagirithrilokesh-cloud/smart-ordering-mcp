@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import time
 from collections.abc import AsyncGenerator
 from typing import Any
@@ -9,9 +10,11 @@ from typing import Any
 import httpx2
 from mcp.client.session import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from openai import APITimeoutError, AsyncOpenAI, RateLimitError
+from openai import APIStatusError, APITimeoutError, AsyncOpenAI, RateLimitError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger(__name__)
 
 from app.agent.constraints import merge_and_save_constraints
 from app.agent.gate import PreviewState, cart_fingerprint, evaluate_place_order_gate
@@ -104,6 +107,14 @@ def _format_second_yes_message(ps: PreviewState) -> str:
         f"Just to double-check: this order totals ₹{ps.total}, which {joined}. "
         "Please reply **yes** once more to confirm and place it, or tell me what to change."
     )
+
+
+def _unwrap_exception(exc: BaseException) -> BaseException:
+    """Unwrap single/nested ExceptionGroups created by anyio TaskGroups in the MCP client."""
+    cur = exc
+    while isinstance(cur, BaseExceptionGroup) and cur.exceptions:
+        cur = cur.exceptions[0]
+    return cur
 
 
 async def _call_llm_with_retry(
@@ -325,11 +336,17 @@ async def run_chat_turn(
                     else:
                         final_reply = final_reply or "I ran several steps and paused here. Please tell me how you'd like to proceed."
 
-    except (RateLimitError, APITimeoutError):
-        final_reply = "The AI service is temporarily busy or timed out. Please try again in a moment."
-        yield {"event": "error", "data": {"message": final_reply}}
-    except Exception as exc:
-        final_reply = f"Something went wrong while processing your request: {type(exc).__name__}."
+    except (KeyboardInterrupt, SystemExit, asyncio.CancelledError):
+        raise
+    except BaseException as exc:
+        inner = _unwrap_exception(exc)
+        logger.exception("Genie turn failed: %s: %s", type(inner).__name__, inner)
+        if isinstance(inner, (RateLimitError, APITimeoutError)):
+            final_reply = "The AI service is temporarily busy or rate-limited. Please wait a few seconds and try again."
+        elif isinstance(inner, APIStatusError):
+            final_reply = f"The AI service returned an error ({inner.status_code}). Please try again."
+        else:
+            final_reply = f"Something went wrong while processing your request: {type(inner).__name__}."
         yield {"event": "error", "data": {"message": final_reply}}
 
     if not final_reply:
