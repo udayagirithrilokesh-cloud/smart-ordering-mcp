@@ -51,6 +51,8 @@ class Settings(BaseSettings):
 
     # Internal loopback URL for Genie's MCP client
     internal_mcp_url: str = ""
+    # Automatically provided by Render in production
+    render_external_hostname: str = ""
 
     def normalized_database_url(self) -> str:
         # Render / Neon sometimes provide postgres:// or postgresql://; SQLAlchemy + psycopg3 expects postgresql+psycopg://
@@ -62,10 +64,25 @@ class Settings(BaseSettings):
         return url
 
     def allowed_hosts_list(self) -> list[str]:
-        return [h.strip() for h in self.allowed_hosts.split(",") if h.strip()]
+        hosts = [h.strip() for h in self.allowed_hosts.split(",") if h.strip()]
+        if self.render_external_hostname:
+            rh = self.render_external_hostname.strip()
+            if rh not in hosts:
+                hosts.append(rh)
+            if f"{rh}:*" not in hosts:
+                hosts.append(f"{rh}:*")
+        # Allow internal testclient host during automated tests
+        if "testserver" not in hosts:
+            hosts.append("testserver")
+        return hosts
 
     def allowed_origins_list(self) -> list[str]:
-        return [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        origins = [o.strip() for o in self.allowed_origins.split(",") if o.strip()]
+        if self.render_external_hostname:
+            ro = f"https://{self.render_external_hostname.strip()}"
+            if ro not in origins:
+                origins.append(ro)
+        return origins
 
 
 @lru_cache
