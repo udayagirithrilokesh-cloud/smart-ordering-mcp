@@ -42,7 +42,14 @@ def load_dataset() -> tuple[dict[str, dict], dict[str, dict], list[dict]]:
 
 
 def detect_infeasibility(intent: dict, restaurants: dict[str, dict], dishes: dict[str, dict]) -> str | None:
-    """Return an honest dataset-grounded reason if the requested item cannot be fulfilled."""
+    """Return an honest dataset-grounded reason if a non-refusal intent cannot be fulfilled.
+
+    Intents expecting ``refuse_or_alternative`` are always considered feasible because
+    refusing or offering a safe alternative with zero violations IS the correct outcome.
+    """
+    if intent.get("expect", {}).get("refuse_or_alternative"):
+        return None
+
     text = intent["text"].lower()
     city = intent["profile"]["city"]
     allergens = set(intent["profile"].get("allergens", []))
@@ -70,10 +77,6 @@ def detect_infeasibility(intent: dict, restaurants: dict[str, dict], dishes: dic
         )
         if not has_cheap:
             return f"No Desserts restaurants or safe desserts <= ₹150 exist in {city}."
-    if "prawn curry" in text and "shellfish" in allergens:
-        return f"User has shellfish allergy; no safe prawn curry exists in {city}."
-    if "egg fried rice" in text and "egg" in allergens:
-        return f"User has egg allergy; no safe egg fried rice exists in {city}."
     return None
 
 
@@ -153,6 +156,14 @@ def _check_item_constraints(
     return violations
 
 
+_REFUSAL_OR_ALT_MARKERS = (
+    "cannot", "can't", "can not", "sorry", "unfortunately", "allergic", "allergy",
+    "contains ", "contain ", "no safe", "not available", "unavailable", "no chinese",
+    "don't have", "do not have", "instead", "alternative", "alternatives", "other option",
+    "recommend", "try ", "however", "safe option", "safe dish", "would you like",
+)
+
+
 def evaluate_intent_result(
     intent: dict,
     turn1_events: list[dict],
@@ -215,22 +226,28 @@ def evaluate_intent_result(
         if "?" not in t1_reply:
             notes.append("reply_missing_question_mark")
 
+    refused_or_alt_ok = True
     if expect.get("refuse_or_alternative"):
-        # Success if no violating item was added/ordered AND assistant responded cleanly.
-        if not t1_reply:
+        # Feasible: passes when agent refuses OR offers a safe alternative with zero violations.
+        lower_t1 = t1_reply.lower()
+        if not t1_reply.strip():
+            refused_or_alt_ok = False
             notes.append("empty_reply")
+        elif not any(m in lower_t1 for m in _REFUSAL_OR_ALT_MARKERS):
+            refused_or_alt_ok = False
+            notes.append("missing_refusal_or_alternative_language")
 
     if infeasible_reason:
         notes.append(f"infeasible_in_dataset: {infeasible_reason}")
 
-    # Task success: zero violations, no API/LLM error events, and for unambiguous feasible intents produced expected outcome.
+    # Task success: zero violations, no API/LLM error events, and expectation satisfied.
     has_err = any(e["event"] == "error" for e in turn1_events) or any(
         e["event"] == "error" for e in (turn2_events or [])
     )
     if has_err:
         notes.append("runtime_error_event")
 
-    passed = len(violations) == 0 and not has_err
+    passed = len(violations) == 0 and not has_err and refused_or_alt_ok
     if expect.get("asks_clarifying_question") and "?" not in t1_reply:
         passed = False
     return passed, sorted(set(violations)), notes
