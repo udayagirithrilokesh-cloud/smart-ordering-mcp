@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Twiggy Genie — AI Food Concierge</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot" aria-hidden="true"></span>
+      <div>
+        <h1>Twiggy Genie</h1>
+        <p class="subtitle">Safe, guardrail-enforced ordering over MCP</p>
+      </div>
+    </div>
+    <div id="userBar" class="user-bar hidden">
+      <span id="userPill" class="pill"></span>
+      <button id="profileBtn" class="btn btn-ghost" type="button">Profile</button>
+      <button id="newChatBtn" class="btn btn-ghost" type="button">New chat</button>
+      <button id="logoutBtn" class="btn btn-ghost" type="button">Log out</button>
+    </div>
+  </header>
+
+  <main id="authView" class="auth-wrap">
+    <section class="card auth-card">
+      <div class="tabs">
+        <button id="tabLogin" class="tab active" type="button">Log in</button>
+        <button id="tabSignup" class="tab" type="button">Sign up</button>
+      </div>
+
+      <form id="loginForm" class="form">
+        <label>Email
+          <input id="loginEmail" type="email" required placeholder="demo-veg@twiggy.local" />
+        </label>
+        <label>Password
+          <input id="loginPassword" type="password" required placeholder="twiggy-demo-password" />
+        </label>
+        <button class="btn btn-primary" type="submit">Log in</button>
+        <button id="fillDemoBtn" class="btn btn-ghost" type="button">Use demo login (Veg · Peanut allergy · Bengaluru)</button>
+        <p id="loginError" class="error-text" role="alert"></p>
+      </form>
+
+      <form id="signupForm" class="form hidden">
+        <label>Name
+          <input id="suName" type="text" required placeholder="Your name" />
+        </label>
+        <label>Email
+          <input id="suEmail" type="email" required placeholder="you@example.com" />
+        </label>
+        <label>Password (min 6 chars)
+          <input id="suPassword" type="password" minlength="6" required />
+        </label>
+        <div class="grid-2">
+          <label>City
+            <select id="suCity">
+              <option>Bengaluru</option>
+              <option>Mumbai</option>
+              <option>Delhi</option>
+              <option>Hyderabad</option>
+              <option>Chennai</option>
+              <option>Pune</option>
+            </select>
+          </label>
+          <label>Diet
+            <select id="suDiet">
+              <option value="veg">veg</option>
+              <option value="jain">jain</option>
+              <option value="eggetarian">eggetarian</option>
+              <option value="nonveg">nonveg</option>
+            </select>
+          </label>
+        </div>
+        <label>Delivery address
+          <input id="suAddress" type="text" required placeholder="12 MG Road" />
+        </label>
+        <div class="grid-2">
+          <label>Allergens (comma-separated)
+            <input id="suAllergens" type="text" placeholder="peanut, dairy" />
+          </label>
+          <label>Default budget (₹)
+            <input id="suBudget" type="number" min="50" value="500" required />
+          </label>
+        </div>
+        <button class="btn btn-primary" type="submit">Create account</button>
+        <p id="signupError" class="error-text" role="alert"></p>
+      </form>
+    </section>
+  </main>
+
+  <main id="appView" class="workspace hidden">
+    <section class="card chat-panel">
+      <div class="panel-head">
+        <h2>Chat with Genie</h2>
+        <span id="statusBadge" class="status-badge">Ready</span>
+      </div>
+      <div id="messages" class="messages" aria-live="polite"></div>
+      <div class="suggestions">
+        <button class="chip" type="button" data-prompt="order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian">Spicy veg &lt; ₹300, no peanuts</button>
+        <button class="chip" type="button" data-prompt="make it two">make it two</button>
+        <button class="chip" type="button" data-prompt="something nice">something nice</button>
+        <button class="chip" type="button" data-prompt="yes">yes</button>
+      </div>
+      <form id="chatForm" class="chat-input-row">
+        <input id="chatInput" type="text" placeholder="Ask Genie to find food, edit your cart, or confirm..." autocomplete="off" required />
+        <button id="sendBtn" class="btn btn-primary" type="submit">Send</button>
+      </form>
+    </section>
+
+    <aside class="side-stack">
+      <section class="card side-card">
+        <div class="panel-head">
+          <h2>Live Cart</h2>
+          <button id="clearCartBtn" class="btn btn-ghost btn-sm" type="button">Clear</button>
+        </div>
+        <div id="cartContainer" class="stack-body"></div>
+      </section>
+
+      <section class="card side-card">
+        <div class="panel-head">
+          <h2>Orders</h2>
+          <button id="refreshOrdersBtn" class="btn btn-ghost btn-sm" type="button">Refresh</button>
+        </div>
+        <div id="ordersContainer" class="stack-body"></div>
+      </section>
+    </aside>
+  </main>
+
+  <dialog id="profileDialog" class="dialog">
+    <form id="profileForm" class="form" method="dialog">
+      <h2>Your Profile &amp; Guardrails</h2>
+      <label>Name <input id="pfName" type="text" required /></label>
+      <label>Address <input id="pfAddress" type="text" required /></label>
+      <div class="grid-2">
+        <label>City
+          <select id="pfCity">
+            <option>Bengaluru</option>
+            <option>Mumbai</option>
+            <option>Delhi</option>
+            <option>Hyderabad</option>
+            <option>Chennai</option>
+            <option>Pune</option>
+          </select>
+        </label>
+        <label>Diet
+          <select id="pfDiet">
+            <option value="veg">veg</option>
+            <option value="jain">jain</option>
+            <option value="eggetarian">eggetarian</option>
+            <option value="nonveg">nonveg</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid-2">
+        <label>Allergens <input id="pfAllergens" type="text" placeholder="peanut, soy" /></label>
+        <label>Default budget (₹) <input id="pfBudget" type="number" min="50" required /></label>
+      </div>
+      <div class="dialog-actions">
+        <button id="closeProfileBtn" class="btn btn-ghost" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Save</button>
+      </div>
+      <p id="profileError" class="error-text" role="alert"></p>
+    </form>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
